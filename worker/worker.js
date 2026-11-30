@@ -23,13 +23,34 @@ const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
 export default {
   async fetch(request, env) {
+    const started = Date.now();
+    const { pathname } = new URL(request.url);
     try {
-      return await handle(request, env);
+      const res = await handle(request, env);
+      if (res.status >= 400) await logFailure(request.method, pathname, res, Date.now() - started);
+      return res;
     } catch (err) {
+      console.error(JSON.stringify({
+        msg: 'unhandled', method: request.method, path: pathname, ms: Date.now() - started,
+        error: String((err && err.message) || err), stack: err && err.stack,
+      }));
       return json({ error: err.message }, 500, env);
     }
   },
 };
+
+// One short line per failed request, visible in Cloudflare → Workers → Logs.
+// Only the error message is logged, never ledger data or images (keeps logs tiny
+// and private). 409 is a normal multi-device race, so it is a warning without body.
+async function logFailure(method, path, res, ms) {
+  let error = '';
+  if (res.status !== 409 && (res.headers.get('Content-Type') || '').includes('application/json')) {
+    try { error = String((await res.clone().json()).error || '').slice(0, 300); } catch { /* not JSON */ }
+  }
+  const line = JSON.stringify({ msg: 'request failed', method, path, status: res.status, ms, error });
+  if (res.status === 409 || res.status === 401 || res.status === 404) console.warn(line);
+  else console.error(line);
+}
 
 async function handle(request, env) {
   const url = new URL(request.url);
@@ -101,7 +122,9 @@ async function handle(request, env) {
       const day = new Date().toISOString().slice(0, 10);
       const bakDir = `${base}/backups`;
       await mkcol(bakDir, koofrAuth);
-      await atomicWrite(bakDir, `${bakDir}/${ledgerFile}.${day}.bak`, payload, koofrAuth).catch(() => {});
+      const bak = await atomicWrite(bakDir, `${bakDir}/${ledgerFile}.${day}.bak`, payload, koofrAuth)
+        .catch((e) => ({ ok: false, error: String((e && e.message) || e) }));
+      if (!bak.ok) console.warn(JSON.stringify({ msg: 'daily backup failed', error: bak.error }));
       return new Response(JSON.stringify({ status: 'success', backup: `${day}`, atomic: w.atomic }),
         { status: 200, headers: cors(env, 'application/json', w.etag) });
     }
@@ -200,8 +223,8 @@ async function handle(request, env) {
     }
 
     let result = await ocrSpace(2);            // best accuracy
-    if (!result.ok) result = await ocrSpace(1); // faster, steadier engine
-    if (!result.ok) result = await ocrWorkersAI(); // free on-account net if OCR.space is down
+    if (!result.ok) { console.warn(JSON.stringify({ msg: 'ocr fallback', engine: 2, error: result.error })); result = await ocrSpace(1); } // faster, steadier engine
+    if (!result.ok) { console.warn(JSON.stringify({ msg: 'ocr fallback', engine: 1, error: result.error })); result = await ocrWorkersAI(); } // free on-account net if OCR.space is down
     if (!result.ok) return json({ error: result.error }, 502, env);
     return json({ text: result.text, exitCode: result.exitCode }, 200, env);
   }

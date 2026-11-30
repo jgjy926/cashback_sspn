@@ -20,6 +20,12 @@ LEDGER_FILE = "cashback_ledger_sync.json"
 [ai]
 binding = "AI"
 
+# Workers Logs — view in Cloudflare dashboard → Workers & Pages → cashback-gateway → Logs.
+# Free plan: capped, never billed (from 2026-12-01: 0.5 GB/day ingest, 7-day retention;
+# over the cap, logging pauses until 00:00 UTC). This app writes a few MB/day at most.
+[observability]
+enabled = true
+
 # Secrets — set with:
 #   wrangler secret put KOOFR_USER
 #   wrangler secret put KOOFR_PASS     (use a Koofr app password, not your login password)
