@@ -38,6 +38,8 @@ src/                 ES modules (no build step — served as-is)
   vehicle.js         Vehicle & Transport: same enrichment flow, per-vehicle running costs
   dining.js          Dining: meals out + the dishes ordered (Claude breaks the receipt into dishes),
                      most-ordered dishes, top restaurants, spend by month / meal type
+  inbox.js           AI Capture: one prompt for any document or typed note; Claude suggests the
+                     tab (receipt / dining / medical / vehicle / claim), you confirm and create
   mobile.js          phone lifecycle: flush sync on background, re-sync on resume/online,
                      Android Back button, in-app image viewer, native file export
   calc, dashboard, transactions, cards, optimizer, sspn, savings, charts, excel, ui, dropdowns
@@ -212,6 +214,23 @@ The AI review is **gated** (only fires on low-confidence scans), **text-only** (
 image re-upload, so it ignores the 1 MB OCR cap), and can be toggled off per device
 from the Receipts tab. It runs on Cloudflare Workers AI's free daily Neuron allowance,
 so it adds **$0** for personal volumes.
+
+## AI Capture
+
+The **AI Capture** tab creates records straight from Claude — no OCR scan first. Optionally add
+photos / PDFs (they are stored with the new records) and a note, then **Copy prompt** (or
+**Share**, which on a phone sends the prompt *and* the photos to the Claude app). The prompt
+carries your own lists (cards and their categories, payment methods, tags, claim types, meal
+types, vehicle categories, garage plates), so Claude answers with names the app knows. It can
+also work from a note alone, e.g. "RM12 parking at KLCC yesterday, Maybank".
+
+Paste the reply and **Read reply**: one row per document, with the tab Claude suggests and its
+confidence. Below 50 % (or "unknown") you must pick the tab yourself. Each row can also
+**keep a copy in Receipts** (on by default when there is a total) and **log to the card ledger**
+when the payment method matches a card. A same-date, same-amount record already stored is
+flagged as a possible duplicate. **Create** runs each tab's own validated import, so the usual
+links (receipt → ledger, claim type → Claims, receipt → Dining / Medical / Vehicle) apply.
+The per-tab **Enrich** buttons still exist for records that were scanned with OCR.
 
 ## Free-tier budget (shared-quota friendly)
 

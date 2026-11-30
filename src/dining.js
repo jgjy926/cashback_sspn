@@ -659,3 +659,10 @@ export function importDiningEnriched(data) {
   if (mismatch) msg += ` · ${mismatch} need a total check`;
   return { ok: updated > 0, message: updated ? msg : `${msg} — none of the ids match your records.` };
 }
+
+// ---------- create from the AI Capture tab ----------
+export function createDiningFromAi(base, details = {}, extra = {}) {
+  const id = createDiningRecordFromReceipt(base, extra);
+  importDiningEnriched({ records: [{ ...details, id, restaurant: base.merchant, date: base.date, currency: base.currency }] });
+  return id;
+}

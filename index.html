@@ -60,6 +60,9 @@
                     <button onclick="switchTab('cardManager')" id="tabBtn-cardManager" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold tracking-wider transition-all duration-200 text-slate-400 hover:text-slate-100 text-left sm:text-center">
                         <i class="fa-solid fa-gears mr-1.5"></i>System Setup
                     </button>
+                    <button onclick="switchTab('aiCapture')" id="tabBtn-aiCapture" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold tracking-wider transition-all duration-200 text-slate-400 hover:text-slate-100 text-left sm:text-center">
+                        <i class="fa-solid fa-wand-magic-sparkles mr-1.5"></i>AI Capture
+                    </button>
                     <button onclick="switchTab('receipts')" id="tabBtn-receipts" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold tracking-wider transition-all duration-200 text-slate-400 hover:text-slate-100 text-left sm:text-center">
                         <i class="fa-solid fa-receipt mr-1.5"></i>Receipts
                     </button>
@@ -872,6 +875,63 @@
         </section>
 
         <!-- Receipt Capture & OCR Section -->
+        <section id="tabContent-aiCapture" class="hidden space-y-6 max-w-2xl mx-auto">
+            <div class="glass-card rounded-2xl p-6 space-y-4">
+                <div class="border-b border-gray-800 pb-3 flex items-start justify-between gap-3">
+                    <div>
+                        <h3 class="text-base font-bold text-slate-200 uppercase tracking-wider"><i class="fa-solid fa-wand-magic-sparkles text-indigo-400 mr-2"></i>AI Capture</h3>
+                        <p class="text-[10px] text-slate-500 mt-0.5">One prompt for anything — receipt, restaurant bill, clinic bill, workshop invoice, claim form, or just a typed note. Claude reads it, suggests the tab it belongs in, and you confirm. No OCR scan needed.</p>
+                    </div>
+                    <button onclick="resetCapture()" class="text-[10px] font-bold uppercase tracking-wider text-slate-400 hover:text-slate-200 shrink-0"><i class="fa-solid fa-rotate-left mr-1"></i>Clear</button>
+                </div>
+
+                <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">1 · What are you capturing?</p>
+                <div class="grid grid-cols-2 gap-3">
+                    <label for="aicCamera" class="flex flex-col items-center justify-center gap-1.5 cursor-pointer bg-gray-950 border border-dashed border-gray-700 hover:border-indigo-500 rounded-xl py-5 transition">
+                        <i class="fa-solid fa-camera text-xl text-indigo-400"></i>
+                        <span class="text-xs font-semibold text-slate-300">Take photo</span>
+                        <input type="file" id="aicCamera" accept="image/*" capture="environment" onchange="handleCaptureFiles(this)" class="hidden">
+                    </label>
+                    <label for="aicFile" class="flex flex-col items-center justify-center gap-1.5 cursor-pointer bg-gray-950 border border-dashed border-gray-700 hover:border-indigo-500 rounded-xl py-5 transition">
+                        <i class="fa-solid fa-images text-xl text-indigo-400"></i>
+                        <span class="text-xs font-semibold text-slate-300">Gallery / PDF</span>
+                        <input type="file" id="aicFile" accept="image/*,application/pdf,.pdf" multiple onchange="handleCaptureFiles(this)" class="hidden">
+                    </label>
+                </div>
+                <p class="text-[10px] text-slate-500 -mt-2">Optional — photos added here are stored with the new records. You can also skip them and attach the photo in Claude only.</p>
+                <div id="aicThumbs" class="flex flex-wrap gap-2 empty:hidden"></div>
+                <div class="flex items-center justify-between gap-2 empty:hidden">
+                    <span id="aicStatus" class="text-[10px] text-slate-400"></span>
+                    <button id="aicOcrBtn" onclick="runCaptureOcr()" class="hidden text-[10px] font-bold uppercase tracking-wider text-indigo-300 hover:text-indigo-200" title="Only needed if you won't attach the photos in Claude"><i class="fa-solid fa-font mr-1"></i>Add photo text to prompt</button>
+                </div>
+                <textarea id="aicNote" rows="2" oninput="onCaptureNoteInput()" placeholder="Optional note, e.g. “Dinner with 4 friends, paid with Maybank” or “RM12 parking at KLCC yesterday”" class="w-full bg-gray-950 border border-gray-800 rounded-xl p-3 text-xs text-slate-100 focus:outline-none focus:border-indigo-500"></textarea>
+
+                <div class="space-y-2 border-t border-gray-800 pt-4">
+                    <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">2 · Send this prompt to Claude</p>
+                    <textarea id="aicPrompt" readonly rows="4" class="w-full bg-gray-900 border border-gray-800 rounded-xl p-3 text-[11px] font-mono text-slate-300 focus:outline-none"></textarea>
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <span id="aicAttachHint" class="text-[10px] text-slate-500"></span>
+                        <div class="flex gap-2">
+                            <button onclick="shareCapturePrompt()" class="font-bold py-2 px-3 rounded-xl text-[11px] uppercase tracking-wider transition bg-gray-900 border border-gray-800 hover:border-indigo-500 text-slate-200"><i class="fa-solid fa-share-nodes mr-1"></i>Share</button>
+                            <button onclick="copyCapturePrompt()" class="font-bold py-2 px-3 rounded-xl text-[11px] uppercase tracking-wider transition bg-indigo-600 hover:bg-indigo-500 text-white"><i class="fa-solid fa-copy mr-1"></i>Copy prompt</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="space-y-2 border-t border-gray-800 pt-4">
+                    <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">3 · Paste Claude’s reply</p>
+                    <textarea id="aicReply" rows="5" placeholder="Paste the whole reply here — code fences and extra text are fine." class="w-full bg-gray-900 border border-gray-800 rounded-xl p-3 text-[11px] font-mono text-slate-100 focus:outline-none focus:border-indigo-500"></textarea>
+                    <p id="aicError" class="hidden text-[11px] text-rose-400 break-words"></p>
+                    <div class="flex flex-wrap justify-end gap-2">
+                        <button onclick="pasteCaptureReply()" class="font-bold py-2 px-3 rounded-xl text-[11px] uppercase tracking-wider transition bg-gray-900 border border-gray-800 hover:border-indigo-500 text-slate-200"><i class="fa-solid fa-paste mr-1"></i>Paste from clipboard</button>
+                        <button onclick="readCaptureReply()" class="font-bold py-2 px-3 rounded-xl text-[11px] uppercase tracking-wider transition bg-emerald-600 hover:bg-emerald-500 text-white"><i class="fa-solid fa-magnifying-glass mr-1"></i>Read reply</button>
+                    </div>
+                </div>
+            </div>
+
+            <div id="aicResults" class="hidden glass-card rounded-2xl p-6 space-y-3"></div>
+        </section>
+
         <section id="tabContent-receipts" class="hidden space-y-6 max-w-2xl mx-auto">
             <div class="glass-card rounded-2xl p-6 space-y-4">
                 <div class="border-b border-gray-800 pb-3">
@@ -1991,12 +2051,12 @@
       to fetch the new graph immediately.
     -->
     <script>
-      window.APP_VERSION = '2026.11.07-1';
+      window.APP_VERSION = '2026.11.29-1';
       (function () {
         var v = window.APP_VERSION;
         var mods = ['state','storage','config','sync','merge','dashboard','dropdowns',
           'ui','charts','calc','cards','optimizer','sspn','transactions',
-          'claims','medical','vehicle','dining','savings','autosync','receipts','ocr','pdf','excel','enrich','statement','mobile','main'];
+          'claims','medical','vehicle','dining','savings','autosync','receipts','ocr','pdf','excel','enrich','statement','mobile','inbox','main'];
         var imports = {};
         mods.forEach(function (m) { imports['./src/' + m + '.js'] = './src/' + m + '.js?v=' + v; });
         var im = document.createElement('script');

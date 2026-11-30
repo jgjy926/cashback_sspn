@@ -776,3 +776,19 @@ function importVehicleEnriched(data) {
   if (mismatch) msg += ` · ${mismatch} need a total check`;
   return { ok: updated > 0, message: updated ? msg : `${msg} — none of the ids match your records.` };
 }
+
+// ---------- create from the AI Capture tab ----------
+// Match Claude's "vehicle" (plate or name) to the garage; spaces and case don't matter.
+export function findVehicleByLabel(label) {
+  const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const n = norm(label);
+  if (!n) return null;
+  return vehicles().find(v => norm(v.plate) === n) || vehicles().find(v => norm(v.name) === n) || null;
+}
+
+export function createVehicleFromAi(base, details = {}, extra = {}) {
+  const id = createVehicleRecordFromReceipt(base, extra);
+  const { vehicle, ...rest } = details;
+  importVehicleEnriched({ records: [{ ...rest, id, merchant: base.merchant, date: base.date, currency: base.currency }] });
+  return id;
+}

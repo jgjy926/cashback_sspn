@@ -450,3 +450,12 @@ function importMedicalEnriched(data) {
   if (mismatch) msg += ` · ${mismatch} need a total check`;
   return { ok: updated > 0, message: updated ? msg : `${msg} — none of the ids match your records.` };
 }
+
+// ---------- create from the AI Capture tab ----------
+// `base` is the linked receipt (or a bare { merchant, date, total, currency, remark } header);
+// `details` is Claude's medical breakdown, applied through the same validated import.
+export function createMedicalFromAi(base, details = {}, extra = {}) {
+  const id = createMedicalRecordFromReceipt(base, extra);
+  importMedicalEnriched({ records: [{ ...details, id, merchant: base.merchant, date: base.date, currency: base.currency }] });
+  return id;
+}

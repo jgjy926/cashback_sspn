@@ -500,11 +500,11 @@ export function renderReceipts() {
         <div class="min-w-0 flex-1">
           <div class="text-xs font-bold text-slate-200 truncate">${esc(r.merchant || '(no merchant)')}</div>
           <div class="flex flex-wrap items-center gap-1 my-0.5 empty:hidden">${[linked, claimBadge, claimedBadge, payBadge, dinBadge, aiBadge].filter(Boolean).join('')}</div>
-          <div class="text-[10px] text-slate-500 font-mono">${esc(r.date || '')} · ${esc(r.currency || '')} ${esc(amt)} · ${(r.bytes / 1024).toFixed(0)} KB</div>
+          <div class="text-[10px] text-slate-500 font-mono">${esc(r.date || '')} · ${esc(r.currency || '')} ${esc(amt)}${r.imagePath ? ` · ${((r.bytes || 0) / 1024).toFixed(0)} KB` : ' · no photo'}</div>
           ${remark}
         </div>
         <div class="flex gap-1.5 shrink-0">
-          <button onclick="viewReceipt('${r.id}')" class="text-indigo-400 hover:text-indigo-300 p-1.5 bg-indigo-500/10 rounded transition" title="View image"><i class="fa-solid fa-eye"></i></button>
+          ${r.imagePath ? `<button onclick="viewReceipt('${r.id}')" class="text-indigo-400 hover:text-indigo-300 p-1.5 bg-indigo-500/10 rounded transition" title="View image"><i class="fa-solid fa-eye"></i></button>` : ''}
           <button onclick="editReceipt('${r.id}')" class="text-amber-400 hover:text-amber-300 p-1.5 bg-amber-500/10 rounded transition" title="Edit"><i class="fa-solid fa-pen-to-square"></i></button>
           <button onclick="deleteReceipt('${r.id}')" class="text-rose-500 hover:text-rose-400 p-1.5 bg-rose-500/10 rounded transition" title="Delete"><i class="fa-solid fa-trash"></i></button>
         </div>
@@ -1060,4 +1060,43 @@ function importReceiptsEnriched(data) {
   if (claimsCreated) msg += ` · ${claimsCreated} claim(s) created`;
   if (unknown) msg += ` · ${unknown} unknown id(s) skipped`;
   return { ok: updated > 0, message: updated ? msg : `${msg} — none of the ids match your receipts.` };
+}
+
+// ---------- create from the AI Capture tab ----------
+// A brand-new receipt built from a Claude reply (no OCR scan needed). The fields go through the
+// same validated import as enrichment, so the claim cascade (claimType → Claims tab) is shared.
+// opts: { imagePath, bytes, ocrText, logLedger }. Returns the stored receipt.
+export function findCardByName(name) {
+  const n = String(name || '').trim().toLowerCase();
+  return n ? database.cards.find(c => String(c.name || '').trim().toLowerCase() === n) || null : null;
+}
+
+export function createReceiptFromAi(fields, opts = {}) {
+  const str = v => (v == null ? '' : String(v).trim());
+  const id = opts.id || ('rcpt-' + Date.now() + Math.random().toString(36).slice(2, 6));
+  const card = findCardByName(fields.paymentMethod);
+  const receipt = {
+    id, createdAt: new Date().toISOString(),
+    merchant: str(fields.merchant), date: /^\d{4}-\d{2}-\d{2}$/.test(str(fields.date)) ? str(fields.date) : new Date().toISOString().slice(0, 10),
+    total: Number(fields.total) > 0 ? Number(fields.total) : 0, currency: (str(fields.currency) || 'MYR').toUpperCase(),
+    cardId: card ? card.id : '', category: '', internalTag: '', paymentMethod: '', remark: '',
+    claimType: '', claimStatus: '', txId: null, claimId: null,
+    ocrText: opts.ocrText || '', imagePath: opts.imagePath || '', bytes: opts.bytes || 0, source: 'ai-capture',
+  };
+  database.receipts.push(receipt);
+  importReceiptsEnriched({ records: [{ ...fields, id }] });
+
+  if (opts.logLedger && receipt.cardId && receipt.total > 0) {
+    const cats = cardCategories(receipt.cardId);
+    if (!receipt.category) receipt.category = cats[0] || '';
+    if (!receipt.internalTag) receipt.internalTag = (database.settings.internalCategories || [])[0] || '';
+    receipt.txId = 'tx-' + Date.now() + Math.random().toString(36).slice(2, 6);
+    database.transactions.push({ id: receipt.txId, date: receipt.date, cardId: receipt.cardId, category: receipt.category,
+      internalTag: receipt.internalTag, description: receipt.merchant || 'Receipt', amount: receipt.total,
+      remark: receipt.remark, receiptId: id });
+    saveToLocalStorage();
+    refreshLedgerAndCalculations();
+  }
+  renderReceipts();
+  return receipt;
 }

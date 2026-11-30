@@ -372,3 +372,21 @@ function importClaimsEnriched(data) {
   if (unknown) msg += ` · ${unknown} unknown id(s) skipped`;
   return { ok: updated > 0, message: updated ? msg : `${msg} — none of the ids match your claims.` };
 }
+
+// ---------- create from the AI Capture tab ----------
+// Apply Claude's claim details to an existing claim (e.g. the one a receipt's claim type just
+// created), or create a stand-alone claim when there is no receipt. Status is never set by AI.
+export function applyClaimFromAi(claimId, details = {}) {
+  importClaimsEnriched({ records: [{ ...details, id: claimId }] });
+}
+
+export function createClaimFromAi(details = {}, receiptIds = []) {
+  const id = 'claim-' + Date.now() + Math.random().toString(36).slice(2, 5);
+  database.claims.push({
+    id, type: claimTypes()[0] || 'Claim', status: claimStatuses()[0] || '',
+    title: 'Claim', submittedDate: '', periodFrom: '', periodTo: '', reference: '',
+    claimedAmount: 0, reimbursedAmount: 0, remark: '', receiptIds, createdAt: new Date().toISOString(),
+  });
+  applyClaimFromAi(id, details);
+  return id;
+}

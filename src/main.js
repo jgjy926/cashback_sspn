@@ -21,6 +21,7 @@ import * as savings from './savings.js';
 import * as autosync from './autosync.js';
 import * as statement from './statement.js';
 import * as mobile from './mobile.js';
+import * as inbox from './inbox.js';
 import { loadFromLocalStorage } from './storage.js';
 import { initDatePickers } from './ui.js';
 import { populateDropdownOptions } from './dropdowns.js';
@@ -33,8 +34,9 @@ import { renderDining } from './dining.js';
 import { renderSavings } from './savings.js';
 import { initAutoSync } from './autosync.js';
 import { initMobile } from './mobile.js';
+import { initCapture } from './inbox.js';
 
-Object.assign(window, ui, storage, calc, dropdowns, dashboard, transactions, cards, optimizer, sspn, charts, excel, sync, receipts, claims, medical, vehicle, dining, savings, autosync, statement, mobile);
+Object.assign(window, ui, storage, calc, dropdowns, dashboard, transactions, cards, optimizer, sspn, charts, excel, sync, receipts, claims, medical, vehicle, dining, savings, autosync, statement, mobile, inbox);
 
 window.addEventListener('load', () => {
   // Show which deploy this device is running (APP_VERSION in index.html), so a stale cache is easy to spot.
@@ -51,6 +53,7 @@ window.addEventListener('load', () => {
   renderVehicle();
   renderDining();
   renderSavings();
+  initCapture();
   initAutoSync();                // pull on open + auto-push on change + periodic refresh
   initMobile();                  // flush on background, re-sync on resume/online, Android Back button
 });
