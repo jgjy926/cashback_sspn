@@ -37,6 +37,7 @@ const LOW_CONFIDENCE = 0.5;
 
 let photos = [];   // { blob, ocrBlob, dataUrl, ocrText, pdfText }
 let results = [];  // parsed records + UI choices + created flag
+let creatingAll = false; // a "Create all" run is in progress
 
 function esc(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, c => (
@@ -311,11 +312,21 @@ export function readCaptureReply() {
 }
 
 // Same date and (about) the same amount already stored somewhere → likely a duplicate.
+// Also: the same receipt number at the same merchant, whatever the date.
 function possibleDuplicates(rec) {
   const date = str(rec.date), total = num(rec.total);
-  if (!date || !total) return [];
-  const same = a => Math.abs(num(a) - total) < 0.015;
   const out = [];
+  const rno = str(rec.receiptNumber).toLowerCase();
+  const merch = str(rec.merchant).toLowerCase();
+  if (rno) {
+    (database.receipts || []).forEach(r => {
+      if (str(r.receiptNumber).toLowerCase() === rno && (!merch || str(r.merchant).toLowerCase() === merch) && !(r.date === date && Math.abs(num(r.total) - total) < 0.015)) {
+        out.push(`Receipts: ${r.merchant || '?'} #${r.receiptNumber}`);
+      }
+    });
+  }
+  if (!date || !total) return out;
+  const same = a => Math.abs(num(a) - total) < 0.015;
   (database.receipts || []).forEach(r => { if (r.date === date && same(r.total)) out.push(`Receipts: ${r.merchant || '?'}`); });
   (database.diningRecords || []).forEach(r => { if (r.date === date && same(r.amount) && !r.receiptId) out.push(`Dining: ${r.restaurant || '?'}`); });
   (database.medicalRecords || []).forEach(r => { if (r.date === date && same(num(r.amountPatient) + num(r.amountInsurance)) && !r.receiptId) out.push(`Medical: ${r.merchant || '?'}`); });
@@ -335,10 +346,11 @@ function renderCaptureResults() {
   if (!results.length) { box.innerHTML = ''; box.classList.add('hidden'); return; }
   box.classList.remove('hidden');
   const pending = results.filter(r => !r.created).length;
+  const busy = creatingAll || results.some(r => r.busy);
   box.innerHTML = `
     <div class="flex items-center justify-between gap-2 border-b border-gray-800 pb-3">
       <h3 class="text-sm font-bold text-slate-200 uppercase tracking-wider"><i class="fa-solid fa-list-check text-indigo-400 mr-2"></i>4 · Check &amp; create (${results.length})</h3>
-      ${pending > 1 ? `<button onclick="createAllCaptured()" class="font-bold py-2 px-3 rounded-xl text-[11px] uppercase tracking-wider bg-emerald-600 hover:bg-emerald-500 text-white"><i class="fa-solid fa-check-double mr-1"></i>Create all</button>` : ''}
+      ${pending > 1 ? `<button onclick="createAllCaptured()" ${busy ? 'disabled' : ''} class="font-bold py-2 px-3 rounded-xl text-[11px] uppercase tracking-wider ${busy ? 'bg-gray-800 text-slate-500 cursor-wait' : 'bg-emerald-600 hover:bg-emerald-500 text-white'}"><i class="fa-solid ${creatingAll ? 'fa-spinner fa-spin' : 'fa-check-double'} mr-1"></i>${creatingAll ? 'Saving…' : 'Create all'}</button>` : ''}
     </div>
     ${results.map((r, i) => rowHtml(r, i)).join('')}`;
 }
@@ -360,6 +372,9 @@ function rowHtml(r, i) {
       </div>`;
   }
   const dups = possibleDuplicates(rec);
+  const blocked = dups.length && !r.dupOk;
+  const busy = r.busy || creatingAll;
+  const canCreate = r.tab && !blocked && !busy;
   const card = findCardByName(rec.paymentMethod);
   const sel = 'bg-gray-950 border border-gray-800 rounded-lg px-2 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500';
   const check = (key, on, label) => `<label class="flex items-center gap-1.5 text-[11px] text-slate-300 cursor-pointer select-none"><input type="checkbox" ${on ? 'checked' : ''} onchange="setCaptureChoice(${i}, '${key}', this.checked)" class="accent-indigo-500">${label}</label>`;
@@ -374,7 +389,8 @@ function rowHtml(r, i) {
         </div>
         <div class="shrink-0 text-right">${suggestion}</div>
       </div>
-      ${dups.length ? `<div class="text-[10px] text-amber-300 bg-amber-500/5 border border-amber-500/20 rounded-lg px-2 py-1"><i class="fa-solid fa-triangle-exclamation mr-1"></i>Possible duplicate — already have ${esc(dups.slice(0, 2).join(', '))}${dups.length > 2 ? '…' : ''} on this date for this amount.</div>` : ''}
+      ${dups.length ? `<div class="text-[10px] text-amber-300 bg-amber-500/5 border border-amber-500/20 rounded-lg px-2 py-1"><i class="fa-solid fa-triangle-exclamation mr-1"></i>Possible duplicate — already have ${esc(dups.slice(0, 2).join(', '))}${dups.length > 2 ? '…' : ''} on this date for this amount.</div>
+      <label class="flex items-center gap-1.5 text-[11px] text-amber-200 cursor-pointer select-none"><input type="checkbox" ${r.dupOk ? 'checked' : ''} ${busy ? 'disabled' : ''} onchange="setCaptureChoice(${i}, 'dupOk', this.checked)" class="accent-amber-500">Not a duplicate — create it anyway</label>` : ''}
       <div class="flex flex-wrap items-center gap-2">
         <label class="text-[10px] uppercase tracking-wider text-slate-500 font-bold">Save to</label>
         <select onchange="setCaptureChoice(${i}, 'tab', this.value)" class="${sel}">
@@ -391,20 +407,21 @@ function rowHtml(r, i) {
         ${(r.tab === 'receipt' || r.alsoReceipt) && card && num(rec.total) > 0 ? check('logLedger', r.logLedger, `Log to ${esc(card.name)} ledger`) : ''}
       </div>
       <div class="flex justify-end gap-2">
-        <button onclick="discardCaptured(${i})" class="font-bold py-1.5 px-3 rounded-xl text-[11px] uppercase tracking-wider bg-gray-900 border border-gray-800 hover:border-rose-500 text-slate-400">Skip</button>
-        <button onclick="createCaptured(${i})" ${r.tab ? '' : 'disabled'} class="font-bold py-1.5 px-3 rounded-xl text-[11px] uppercase tracking-wider ${r.tab ? 'bg-emerald-600 hover:bg-emerald-500 text-white' : 'bg-gray-800 text-slate-500 cursor-not-allowed'}"><i class="fa-solid fa-plus mr-1"></i>Create</button>
+        <button onclick="discardCaptured(${i})" ${busy ? 'disabled' : ''} class="font-bold py-1.5 px-3 rounded-xl text-[11px] uppercase tracking-wider bg-gray-900 border border-gray-800 hover:border-rose-500 text-slate-400">Skip</button>
+        <button onclick="createCaptured(${i})" ${canCreate ? '' : 'disabled'} class="font-bold py-1.5 px-3 rounded-xl text-[11px] uppercase tracking-wider ${canCreate ? 'bg-emerald-600 hover:bg-emerald-500 text-white' : 'bg-gray-800 text-slate-500 ' + (busy ? 'cursor-wait' : 'cursor-not-allowed')}"><i class="fa-solid ${r.busy ? 'fa-spinner fa-spin' : 'fa-plus'} mr-1"></i>${r.busy ? 'Saving…' : 'Create'}</button>
       </div>
     </div>`;
 }
 
 export function setCaptureChoice(i, key, value) {
   const r = results[i];
-  if (!r) return;
+  if (!r || r.busy || r.created) return;
   r[key] = value;
   renderCaptureResults();
 }
 
 export function discardCaptured(i) {
+  if (creatingAll || (results[i] && results[i].busy)) return;
   results.splice(i, 1);
   renderCaptureResults();
 }
@@ -446,18 +463,17 @@ async function createOne(r) {
 
   // Photos: the first goes under the receipt's own id (that is where Receipts looks for it); the
   // rest — or all of them when no receipt is made — are uploaded under fresh ids and shared.
+  // All uploads run in parallel and finish before anything is written, so a slow network
+  // never leaves a half-created record behind.
   let receipt = null;
-  const paths = [];
   const makeReceipt = tab === 'receipt' || (r.alsoReceipt && num(rec.total) > 0) || (tab === 'claim' && r.alsoReceipt);
+  const receiptId = makeReceipt ? newPhotoId() : null;
+  const firstPath = makeReceipt && pics[0] ? await uploadPhoto(pics[0].blob, receiptId) : '';
+  const rest = await Promise.all(pics.slice(firstPath ? 1 : 0).map(p =>
+    uploadPhoto(p.blob, newPhotoId()).catch(() => { showToast('A photo failed to upload — skipped.', 'error'); return ''; })));
+  const paths = [firstPath, ...rest].filter(Boolean);
   if (makeReceipt) {
-    const id = newPhotoId();
-    let imagePath = '', bytes = 0;
-    if (pics[0]) { imagePath = await uploadPhoto(pics[0].blob, id); bytes = pics[0].blob.size; paths.push(imagePath); }
-    receipt = createReceiptFromAi(fields, { id, imagePath, bytes, ocrText, logLedger: r.logLedger });
-  }
-  for (const p of pics.slice(receipt ? 1 : 0)) {
-    try { paths.push(await uploadPhoto(p.blob, newPhotoId())); }
-    catch { showToast('A photo failed to upload — skipped.', 'error'); }
+    receipt = createReceiptFromAi(fields, { id: receiptId, imagePath: firstPath, bytes: firstPath ? pics[0].blob.size : 0, ocrText, logLedger: r.logLedger });
   }
 
   const base = receipt || {
@@ -493,30 +509,54 @@ function refreshAll() {
   renderReceipts(); renderClaims(); renderMedical(); renderVehicle(); renderDining();
 }
 
+// Re-check right before writing: another row (or another tap) may have just saved the same thing.
+function duplicateGate(r) {
+  if (r.dupOk) return '';
+  const dups = possibleDuplicates(r.rec);
+  return dups.length ? `Possible duplicate of ${dups[0]} — tick “Not a duplicate” to create it anyway.` : '';
+}
+
 export async function createCaptured(i) {
   const r = results[i];
-  if (!r || r.created) return;
+  // r.busy is set before the first await, so extra taps while photos upload do nothing.
+  if (!r || r.created || r.busy || creatingAll) return;
+  const dupMsg = duplicateGate(r);
+  if (dupMsg) { showToast(dupMsg, 'error'); renderCaptureResults(); return; }
+  r.busy = true;
+  renderCaptureResults();
   try {
     r.created = await createOne(r);
     refreshAll();
     showToast(`Saved to ${r.created}.`, 'success');
   } catch (err) {
     showToast(err.message || String(err), 'error');
+  } finally {
+    r.busy = false;
   }
   renderCaptureResults();
 }
 
 export async function createAllCaptured() {
+  if (creatingAll || results.some(r => r.busy)) return;
   const todo = results.filter(r => !r.created);
   if (todo.some(r => !r.tab)) { showToast('Choose a tab for every record first (or Skip it).', 'error'); return; }
-  let ok = 0;
-  for (const r of todo) {
-    try { r.created = await createOne(r); ok++; }
-    catch (err) { showToast(err.message || String(err), 'error'); break; }
+  creatingAll = true;
+  renderCaptureResults();
+  let ok = 0, skipped = 0;
+  try {
+    for (const r of todo) {
+      if (duplicateGate(r)) { skipped++; continue; } // checked per row, so two identical rows can't both go in
+      r.busy = true;
+      try { r.created = await createOne(r); ok++; }
+      catch (err) { showToast(err.message || String(err), 'error'); break; }
+      finally { r.busy = false; }
+    }
+  } finally {
+    creatingAll = false;
   }
   refreshAll();
   renderCaptureResults();
-  if (ok) showToast(`Created ${ok} record(s).`, 'success');
+  if (ok || skipped) showToast(`Created ${ok} record(s).${skipped ? ` Skipped ${skipped} possible duplicate(s) — tick “Not a duplicate” to create them.` : ''}`, ok ? 'success' : 'error');
 }
 
 export function initCapture() {
