@@ -6,7 +6,7 @@ import { createMedicalRecordFromReceipt, renderMedical } from './medical.js';
 import { createVehicleRecordFromReceipt, syncVehicleFromReceipt, renderVehicle, vehicleOptionsHtml, vehicleCategoryOptionsHtml } from './vehicle.js';
 import { createDiningRecordFromReceipt, renderDining, diningMealTypeOptionsHtml,
   diningRecordForReceipt, syncDiningFromReceipt, deleteDiningForReceipt } from './dining.js';
-import { showToast } from './ui.js';
+import { fillYearFilter, showToast } from './ui.js';
 import { compressImage, compressForStorage, runOcr, parseReceiptText, learnMerchant,
   aiReviewEnabled, runAiReview, mergeAiReview, AI_REVIEW_THRESHOLD, AI_FIELD_CEILING } from './ocr.js';
 import { gatewayConfig } from './config.js';
@@ -448,13 +448,7 @@ export async function saveReceipt(e) {
 
 // ---------- list + filter ----------
 function populateReceiptFilter() {
-  const el = document.getElementById('receiptFilterYear');
-  if (!el) return;
-  const years = new Set([String(new Date().getFullYear())]);
-  (database.receipts || []).forEach(r => { if (r.date && r.date.length >= 4) years.add(r.date.slice(0, 4)); });
-  const prev = el.value || 'ALL';
-  el.innerHTML = '<option value="ALL">All Years</option>' + [...years].sort().reverse().map(y => `<option value="${y}">${y}</option>`).join('');
-  el.value = [...el.options].some(o => o.value === prev) ? prev : 'ALL';
+  fillYearFilter('receiptFilterYear', (database.receipts || []).map(r => r.date));
 }
 
 export function renderReceipts() {

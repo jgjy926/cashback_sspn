@@ -6,7 +6,7 @@
 // existing Receipts / Claims / Ledger flows (BAU); it is fed by an independent 3rd tick.
 import { database } from './state.js';
 import { saveToLocalStorage } from './storage.js';
-import { askConfirm, showToast } from './ui.js';
+import { askConfirm, fillYearFilter, showToast } from './ui.js';
 import { openEnrichPanel, parseEnrichedJson, normalizeEnriched } from './enrich.js';
 
 // ---- import/export contract ----
@@ -63,22 +63,12 @@ export function createMedicalRecordFromReceipt(receipt, extra = {}) {
 }
 
 // ---------- filters ----------
-function allYears() {
-  const ys = new Set([String(new Date().getFullYear())]);
-  (database.medicalRecords || []).forEach(r => { if (r.date && r.date.length >= 4) ys.add(r.date.slice(0, 4)); });
-  return [...ys].sort().reverse();
-}
 function allMerchants() {
   return [...new Set((database.medicalRecords || []).map(r => (r.merchant || '').trim()).filter(Boolean))].sort();
 }
 
 export function populateMedicalFilters() {
-  const y = document.getElementById('medFilterYear');
-  if (y) {
-    const prev = y.value || 'ALL';
-    y.innerHTML = '<option value="ALL">All Years</option>' + allYears().map(v => `<option value="${v}">${v}</option>`).join('');
-    y.value = [...y.options].some(o => o.value === prev) ? prev : 'ALL';
-  }
+  fillYearFilter('medFilterYear', (database.medicalRecords || []).map(r => r.date));
   const mSel = document.getElementById('medFilterMerchant');
   if (mSel) {
     const prev = mSel.value || 'ALL';

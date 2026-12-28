@@ -10,7 +10,7 @@
 // the card spend for cashback, and the two are cross-linked by txId but never summed together.
 import { database } from './state.js';
 import { saveToLocalStorage } from './storage.js';
-import { askConfirm, showToast } from './ui.js';
+import { askConfirm, fillYearFilter, showToast } from './ui.js';
 import { openEnrichPanel, parseEnrichedJson, normalizeEnriched } from './enrich.js';
 
 // ---- import/export contract ----
@@ -116,19 +116,8 @@ export function syncVehicleFromReceipt(receipt) {
 }
 
 // ---------- filters ----------
-function allYears() {
-  const ys = new Set([String(new Date().getFullYear())]);
-  (database.vehicleRecords || []).forEach(r => { if (r.date && r.date.length >= 4) ys.add(r.date.slice(0, 4)); });
-  return [...ys].sort().reverse();
-}
-
 export function populateVehicleFilters() {
-  const y = document.getElementById('vehFilterYear');
-  if (y) {
-    const prev = y.value || 'ALL';
-    y.innerHTML = '<option value="ALL">All Years</option>' + allYears().map(v => `<option value="${v}">${v}</option>`).join('');
-    y.value = [...y.options].some(o => o.value === prev) ? prev : 'ALL';
-  }
+  fillYearFilter('vehFilterYear', (database.vehicleRecords || []).map(r => r.date));
   const v = document.getElementById('vehFilterVehicle');
   if (v) {
     const prev = v.value || 'ALL';
