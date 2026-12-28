@@ -118,4 +118,32 @@ import { setFilterDeckCollapsed } from './state.js';
             if(document.getElementById("sspnDate")) document.getElementById("sspnDate").value = today;
         }
 
-export { getThemeStyles, getNetworkIcon, toggleMobileMenu, toggleFilterDeck, askConfirm, showToast, switchTab, initDatePickers };
+        // From this month (1-12) on, every Year filter also offers next year. A card's cycle is
+        // named after the month it ENDS in, so spend after the December cut-off already belongs
+        // to next January's cycle; October leaves room to look ahead before that happens.
+        const NEXT_YEAR_FROM_MONTH = 10;
+
+        // Years for a Year filter, newest first: this year, next year once it is close, every
+        // year found in `dates` ("YYYY-..." strings), and the year already selected -- without
+        // that last one, a year reached by a jump button would be dropped on the next refresh.
+        function getFilterYears(dates, selected, now = new Date()) {
+            const years = new Set([String(now.getFullYear())]);
+            if (now.getMonth() + 1 >= NEXT_YEAR_FROM_MONTH) years.add(String(now.getFullYear() + 1));
+            [...dates, selected].forEach(d => {
+                const y = String(d || '').slice(0, 4);
+                if (/^\d{4}$/.test(y)) years.add(y);
+            });
+            return [...years].sort().reverse();
+        }
+
+        // Rebuild a Year <select>, keeping the current selection.
+        function fillYearFilter(id, dates) {
+            const el = document.getElementById(id);
+            if (!el) return;
+            const prev = el.value || 'ALL';
+            el.innerHTML = '<option value="ALL">All Years</option>' +
+                getFilterYears(dates, prev).map(y => `<option value="${y}">${y}</option>`).join('');
+            el.value = prev;
+        }
+
+export { getThemeStyles, getNetworkIcon, toggleMobileMenu, toggleFilterDeck, askConfirm, showToast, switchTab, initDatePickers, getFilterYears, fillYearFilter };

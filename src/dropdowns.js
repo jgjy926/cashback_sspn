@@ -1,5 +1,7 @@
 import { database } from './state.js';
+import { getCashbackCycleDay, getTransactionCycle } from './calc.js';
 import { handleTxCardChange } from './transactions.js';
+import { fillYearFilter } from './ui.js';
 
         function populateDropdownOptions() {
             const txCard = document.getElementById("txCard");
@@ -35,29 +37,13 @@ import { handleTxCardChange } from './transactions.js';
                 bankSel.value = Array.from(bankSel.options).some(o => o.value === prevVal) ? prevVal : "ALL";
             }
 
-            const years = new Set([new Date().getFullYear().toString()]); 
-            database.transactions.forEach(t => {
-                if (t.date && t.date.length >= 4) years.add(t.date.substring(0, 4));
-            });
-            database.sspnRecords.forEach(r => {
-                if (r.date && r.date.length >= 4) years.add(r.date.substring(0, 4));
-            });
-            
-            const sortedYears = Array.from(years).sort().reverse();
-            const yearSel = document.getElementById("filterYear");
-            const sspnYearSel = document.getElementById("sspnFilterYear");
-
-            const populateYearDropdown = (el) => {
-                if (el) {
-                    const prevVal = el.value || "ALL";
-                    el.innerHTML = '<option value="ALL">All Years</option>' + 
-                        sortedYears.map(y => `<option value="${y}">${y}</option>`).join('');
-                    el.value = Array.from(el.options).some(o => o.value === prevVal) ? prevVal : "ALL";
-                }
-            };
-
-            populateYearDropdown(yearSel);
-            populateYearDropdown(sspnYearSel);
+            // The CC filter selects billing cycles, so list the year each transaction's cycle ends in
+            // (28 Dec can fall in next January's cycle) as well as the year it was made.
+            const txDates = database.transactions.filter(t => t.date).flatMap(t =>
+                [t.date, getTransactionCycle(t.date, getCashbackCycleDay(database.cards.find(c => c.id === t.cardId)))]);
+            const dates = [...txDates, ...database.sspnRecords.map(r => r.date)];
+            fillYearFilter("filterYear", dates);
+            fillYearFilter("sspnFilterYear", dates);
         }
 
 export { populateDropdownOptions, populateFilterBanksAndYears };

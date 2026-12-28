@@ -10,7 +10,7 @@
 // card spend for cashback, and the two are cross-linked by txId but never summed together.
 import { database } from './state.js';
 import { saveToLocalStorage } from './storage.js';
-import { askConfirm, showToast } from './ui.js';
+import { askConfirm, fillYearFilter, showToast } from './ui.js';
 import { openEnrichPanel, parseEnrichedJson, normalizeEnriched } from './enrich.js';
 
 // ---- import/export contract ----
@@ -137,19 +137,8 @@ export function deleteDiningForReceipt(receiptId) {
 }
 
 // ---------- filters ----------
-function allYears() {
-  const ys = new Set([String(new Date().getFullYear())]);
-  records().forEach(r => { if (r.date && r.date.length >= 4) ys.add(r.date.slice(0, 4)); });
-  return [...ys].sort().reverse();
-}
-
 export function populateDiningFilters() {
-  const y = document.getElementById('dinFilterYear');
-  if (y) {
-    const prev = y.value || 'ALL';
-    y.innerHTML = '<option value="ALL">All Years</option>' + allYears().map(v => `<option value="${v}">${v}</option>`).join('');
-    y.value = [...y.options].some(o => o.value === prev) ? prev : 'ALL';
-  }
+  fillYearFilter('dinFilterYear', records().map(r => r.date));
   const t = document.getElementById('dinFilterMeal');
   if (t) {
     const prev = t.value || 'ALL';
